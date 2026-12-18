@@ -39,7 +39,7 @@ select = ["E", "F", "I", "B", "UP"]
 python_version = "3.12"
 strict = true
 mypy_path = "src"
-packages = ["token_ledger"]
+files = ["src/token_ledger", "scripts"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

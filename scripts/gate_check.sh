@@ -21,10 +21,8 @@ run_step() {
   set -e
   if [[ "$rc" -ne 0 ]]; then
     if [[ -n "$CARD_ID" ]]; then
-      local err_sig
-      err_sig="$(printf '%s: %s' "$label" "$(tail -n 3 "$tmp_out" | tr '\n' ' ')")"
       set +e
-      uv run python scripts/circuit_breaker.py record --card "$CARD_ID" --error "$err_sig"
+      uv run python scripts/circuit_breaker.py record --card "$CARD_ID" --step "$label" --log-file "$tmp_out"
       local cb_rc=$?
       set -e
       rm -f "$tmp_out"
