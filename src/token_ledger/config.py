@@ -50,9 +50,29 @@ class LedgerConfig:
     pricing: dict[str, ModelPrice]
     enable_cache_savings: bool = True
 
+    def resolve_price(self, model: str) -> tuple[ModelPrice, bool]:
+        """Resolve exact or longest-prefix model pricing; return (price, matched)."""
+        if model in self.pricing:
+            return self.pricing[model], True
+
+        best_key: str | None = None
+        for key in self.pricing:
+            if key == "default":
+                continue
+            if model.startswith(key) and (
+                len(model) == len(key) or model[len(key)] in {"-", ".", "_", "/"}
+            ):
+                if best_key is None or len(key) > len(best_key):
+                    best_key = key
+
+        if best_key is not None:
+            return self.pricing[best_key], True
+        return self.pricing["default"], False
+
     def price_for(self, model: str) -> ModelPrice:
         """Return model-specific pricing or fall back to default pricing."""
-        return self.pricing.get(model, self.pricing["default"])
+        price, _ = self.resolve_price(model)
+        return price
 
 
 DEFAULT_PRICING: dict[str, ModelPrice] = {

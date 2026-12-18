@@ -363,10 +363,11 @@ def show_summary(
     records = LedgerDB(db).list_records(tool=tool, project=project, strategy=strategy)
     if not records:
         console.print(
-            "暂无匹配记录。可一键同步本机 Google Antigravity 真实历史消耗：\n"
-            "  uv run token-ledger sync antigravity\n"
+            "暂无匹配记录。可一键同步本机 Antigravity 与 Claude Code 真实历史消耗：\n"
+            "  uv run token-ledger sync all\n"
             "并安装全局静默回调：\n"
-            "  uv run token-ledger hook install antigravity"
+            "  uv run token-ledger hook install antigravity\n"
+            "  uv run token-ledger hook install claude-code"
         )
         return
 
@@ -461,3 +462,10 @@ def show_summary(
     table.add_row(*total_cells, style="bold")
 
     console.print(table)
+
+    unmatched_models = sorted({r.model for r in records if not cfg.resolve_price(r.model)[1]})
+    if unmatched_models:
+        console.print(
+            f"[yellow]⚠ 以下模型未在 config.toml 匹配到单价，已按 default 估算："
+            f"{', '.join(unmatched_models)}[/yellow]"
+        )

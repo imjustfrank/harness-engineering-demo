@@ -37,6 +37,12 @@ cache_read_per_1m = 1.50
 cache_write_per_1m = 18.75
 output_per_1m = 75.00
 
+[pricing."claude-haiku"]
+input_per_1m = 0.80
+cache_read_per_1m = 0.08
+cache_write_per_1m = 1.00
+output_per_1m = 4.00
+
 [pricing."gpt-5-codex"]
 input_per_1m = 1.25
 cache_read_per_1m = 0.125

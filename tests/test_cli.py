@@ -192,3 +192,30 @@ def test_cli_sync_and_stop_hook_claude_code(tmp_path: Path) -> None:
         input=hook_payload,
     )
     assert hook_res.exit_code == 0
+
+
+def test_cli_summary_warns_on_unmatched_model_pricing(tmp_path: Path) -> None:
+    """[单价告警] summary 遇到 config.toml 未匹配单价的模型时输出回退 default 告警"""
+    db_file = tmp_path / "warn.db"
+    add_res = runner.invoke(
+        app,
+        [
+            "add",
+            "--tool",
+            "antigravity",
+            "--model",
+            "unknown-model-x",
+            "--input",
+            "1000",
+            "--output",
+            "200",
+            "--db",
+            str(db_file),
+        ],
+    )
+    assert add_res.exit_code == 0
+
+    sum_res = runner.invoke(app, ["summary", "--db", str(db_file)])
+    assert sum_res.exit_code == 0
+    assert "unknown-model-x" in sum_res.stdout
+    assert "未在 config.toml 匹配到单价" in sum_res.stdout

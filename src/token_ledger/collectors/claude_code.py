@@ -77,6 +77,12 @@ def parse_claude_transcript(
             dedup_order.append(msg_key)
         dedup_entries[msg_key] = obj
 
+    final_session = resolved_session
+    if transcript_path.parent.name == "subagents":
+        suffix = f"::{transcript_path.stem}"
+        if not final_session.endswith(suffix):
+            final_session = f"{final_session}{suffix}"
+
     final_project = resolved_project or _project_from_cwd(None, transcript_path)
     records: list[UsageRecord] = []
     prev_model: str | None = None
@@ -110,7 +116,7 @@ def parse_claude_transcript(
                 timestamp=str(obj.get("timestamp") or ""),
                 tool="claude-code",
                 project=final_project,
-                session_id=resolved_session,
+                session_id=final_session,
                 model=model,
                 routing_strategy=strategy,
                 input_tokens=input_tokens,

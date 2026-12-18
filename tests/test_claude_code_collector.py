@@ -164,3 +164,24 @@ def test_claude_install_and_uninstall_stop_hook(tmp_path: Path) -> None:
     data3 = json.loads(settings.read_text(encoding="utf-8"))
     assert data3["hooks"]["Stop"] == []
     assert data3["model"] == "sonnet"
+
+
+def test_claude_subagent_transcript_does_not_collide_with_parent(tmp_path: Path) -> None:
+    """[子代理隔离] Claude Code subagents 日志共享父 sessionId 时命名空间隔离不丢数据"""
+    claude_dir = tmp_path / ".claude"
+    parent_path = claude_dir / "projects" / "-Users-zmf-demo" / "sess-cc-1.jsonl"
+    sub_path = (
+        claude_dir / "projects" / "-Users-zmf-demo" / "sess-cc-1" / "subagents" / "agent-a1.jsonl"
+    )
+    _write_claude_jsonl(parent_path)
+    _write_claude_jsonl(sub_path)
+
+    db = LedgerDB(tmp_path / "ledger.db")
+    scanned, inserted = sync_claude_code(db, claude_dir=claude_dir)
+    assert scanned == 2
+    assert inserted == 6
+
+    all_rows = db.list_records(tool="claude-code")
+    assert len(all_rows) == 6
+    session_ids = {r.session_id for r in all_rows}
+    assert session_ids == {"sess-cc-1", "sess-cc-1::agent-a1"}

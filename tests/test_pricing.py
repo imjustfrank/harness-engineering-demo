@@ -90,3 +90,20 @@ def test_net_cache_savings_accounts_for_write_surcharge() -> None:
     savings = calculate_cache_savings_nano_usd(rec, cfg)
     assert savings == 2_625_000_000
     assert format_money(savings, "$") == "$2.6250"
+
+
+def test_prefix_model_pricing_and_unknown_fallback() -> None:
+    """[单价匹配] 带版本后缀的模型自动前缀匹配单价，未知模型回退 default 并标记未命中"""
+    from token_ledger.config import ModelPrice
+
+    base = default_config()
+    opus_price = ModelPrice(15_000, 1_500, 18_750, 75_000)
+    cfg = replace(base, pricing={**base.pricing, "claude-opus": opus_price})
+
+    price, matched = cfg.resolve_price("claude-opus-4-5-20251101")
+    assert matched is True
+    assert price == opus_price
+
+    fallback, matched_unknown = cfg.resolve_price("unknown-model-x")
+    assert matched_unknown is False
+    assert fallback == cfg.pricing["default"]

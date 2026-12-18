@@ -34,6 +34,34 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_usage_logs_dedup
 """
 
 
+UPSERT_SQL = """
+INSERT INTO usage_logs (
+    timestamp, tool, project, session_id, model, routing_strategy,
+    input_tokens, cache_read_tokens, cache_write_tokens, output_tokens, step_index
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+ON CONFLICT(tool, session_id, step_index) WHERE step_index >= 0 DO UPDATE SET
+    timestamp = excluded.timestamp,
+    project = excluded.project,
+    model = excluded.model,
+    routing_strategy = excluded.routing_strategy,
+    input_tokens = excluded.input_tokens,
+    cache_read_tokens = excluded.cache_read_tokens,
+    cache_write_tokens = excluded.cache_write_tokens,
+    output_tokens = excluded.output_tokens
+WHERE (
+    excluded.input_tokens
+    + excluded.cache_read_tokens
+    + excluded.cache_write_tokens
+    + excluded.output_tokens
+) > (
+    usage_logs.input_tokens
+    + usage_logs.cache_read_tokens
+    + usage_logs.cache_write_tokens
+    + usage_logs.output_tokens
+)
+"""
+
+
 class LedgerDB:
     """Parameterized SQLite persistence wrapper for UsageRecord items."""
 
@@ -62,13 +90,7 @@ class LedgerDB:
             )
 
     def insert_record(self, record: UsageRecord) -> int:
-        """Insert a single validated UsageRecord and return its row id (0 if ignored)."""
-        sql = """
-        INSERT OR IGNORE INTO usage_logs (
-            timestamp, tool, project, session_id, model, routing_strategy,
-            input_tokens, cache_read_tokens, cache_write_tokens, output_tokens, step_index
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        """
+        """Insert or upgrade a single validated UsageRecord (0 if unchanged)."""
         params = (
             record.timestamp,
             record.tool,
@@ -83,14 +105,14 @@ class LedgerDB:
             record.step_index,
         )
         with self._connect() as conn:
-            cursor = conn.execute(sql, params)
+            cursor = conn.execute(UPSERT_SQL, params)
             if cursor.rowcount == 0:
                 return 0
             assert cursor.lastrowid is not None
             return int(cursor.lastrowid)
 
     def insert_many(self, records: Iterable[UsageRecord]) -> int:
-        """Batch-insert records idempotently and return count of newly inserted rows."""
+        """Batch-upsert records idempotently and return count of inserted/upgraded rows."""
         rows = [
             (
                 r.timestamp,
@@ -109,15 +131,9 @@ class LedgerDB:
         ]
         if not rows:
             return 0
-        sql = """
-        INSERT OR IGNORE INTO usage_logs (
-            timestamp, tool, project, session_id, model, routing_strategy,
-            input_tokens, cache_read_tokens, cache_write_tokens, output_tokens, step_index
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        """
         with self._connect() as conn:
             before = conn.total_changes
-            conn.executemany(sql, rows)
+            conn.executemany(UPSERT_SQL, rows)
             return conn.total_changes - before
 
     def list_records(

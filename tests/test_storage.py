@@ -124,3 +124,42 @@ def test_idempotent_dedup_by_step_index(tmp_path: Path) -> None:
     assert db.insert_many([r1, r2]) == 0
     assert db.insert_record(r1) == 0
     assert len(db.list_records()) == 2
+
+
+def test_upsert_upgrades_streaming_tokens_when_total_grows(tmp_path: Path) -> None:
+    """[流式终态] 相同主键 Token 增长时自动 UPSERT 更新终态，相同或更小值保持幂等"""
+    db = LedgerDB(tmp_path / "upsert.db")
+    partial = UsageRecord(
+        timestamp="2026-12-18T10:00:00Z",
+        tool="claude-code",
+        project="demo",
+        session_id="sess-stream",
+        model="claude-sonnet",
+        routing_strategy="session-start",
+        input_tokens=500,
+        cache_read_tokens=0,
+        cache_write_tokens=1000,
+        output_tokens=120,
+        step_index=0,
+    )
+    final = UsageRecord(
+        timestamp="2026-12-18T10:00:01Z",
+        tool="claude-code",
+        project="demo",
+        session_id="sess-stream",
+        model="claude-sonnet",
+        routing_strategy="session-start",
+        input_tokens=500,
+        cache_read_tokens=0,
+        cache_write_tokens=1000,
+        output_tokens=150,
+        step_index=0,
+    )
+    assert db.insert_many([partial]) == 1
+    assert db.insert_many([final]) == 1
+    assert db.insert_many([final]) == 0
+    assert db.insert_many([partial]) == 0
+
+    stored = db.list_records(tool="claude-code")
+    assert len(stored) == 1
+    assert stored[0].output_tokens == 150
